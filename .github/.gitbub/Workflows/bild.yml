@@ -1,0 +1,64 @@
+name: XEL0Y TIPA Builder
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Check project
+        run: xcodebuild -list -project XEL0Y.xcodeproj
+
+      - name: Build iOS
+        run: |
+          set -o pipefail
+
+          xcodebuild \
+            -project XEL0Y.xcodeproj \
+            -scheme XEL0Y \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Create TIPA
+        run: |
+          set -e
+
+          APP="build/Build/Products/Release-iphoneos/XEL0Y.app"
+
+          if [ ! -d "$APP" ]; then
+            echo "ERROR: XEL0Y.app not found"
+            exit 1
+          fi
+
+          mkdir -p package/Payload
+
+          cp -R "$APP" package/Payload/XEL0Y.app
+
+          cd package
+          zip -qry ../XEL0Y.tipa Payload
+
+      - name: Upload TIPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: XEL0Y-TrollStore
+          path: XEL0Y.tipa
+          if-no-files-found: error
+          retention-days: 7

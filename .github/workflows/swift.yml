@@ -1,22 +1,56 @@
-# This workflow will build a Swift project
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-swift
-
-name: Swift
+name: XEL0Y TIPA Builder
 
 on:
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
-
-    runs-on: macos-latest
+    runs-on: macos-14
+    timeout-minutes: 45
 
     steps:
-    - uses: actions/checkout@v4
-    - name: Build
-      run: swift build -v
-    - name: Run tests
-      run: swift test -v
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build iOS
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project XEL0Y.xcodeproj \
+            -scheme XEL0Y \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Create TIPA
+        run: |
+          set -e
+          APP="build/Build/Products/Release-iphoneos/XEL0Y.app"
+
+          if [ ! -d "$APP" ]; then
+            echo "XEL0Y.app not found"
+            exit 1
+          fi
+
+          mkdir -p package/Payload
+          cp -R "$APP" package/Payload/XEL0Y.app
+
+          cd package
+          zip -qry ../XEL0Y.tipa Payload
+
+      - name: Upload TIPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: XEL0Y-TrollStore
+          path: XEL0Y.tipa
